@@ -1,0 +1,32 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: armazem
+      MYSQL_USER: armazem
+      MYSQL_PASSWORD: armazem
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uarmazem", "-parmazem"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/armazem
+      SPRING_DATASOURCE_USERNAME: armazem
+      SPRING_DATASOURCE_PASSWORD: armazem
+    ports:
+      - "8080:8080"
+
+volumes:
+  mysql-data:
