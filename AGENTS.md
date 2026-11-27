@@ -1,83 +1,57 @@
-# AGENTS.md — Armazém de Ingredientes
+# Regras do projeto — Armazém de Ingredientes
 
-Contexto e regras deste projeto. Leia antes de escrever código.
+## Contexto
 
-## O que é este projeto
+API RESTful para gerenciar estoque e armazenamento de ingredientes de uma
+fábrica de alimentos. Funcionalidades: cadastro, movimentação (entrada/saída)
+e consulta de ingredientes, com histórico de movimentações.
 
-API REST (desafio técnico) para gerenciar estoque de ingredientes de uma
-fábrica de alimentos. 5 compartimentos fixos (C1–C5) que armazenam um tipo
-de ingrediente por vez, com controle de capacidade, histórico de
-movimentações e regras de negócio específicas. O texto completo do desafio
-está em `_desafio_texto.txt`.
+### Regras de negócio do armazém
 
-## Stack (fechada — não mude sem justificar)
+- O armazém tem exatamente 5 compartimentos: `C1`, `C2`, `C3`, `C4` e `C5`.
+- Cada compartimento tem capacidade máxima definida por tipo de ingrediente
+  (ex.: secos, líquidos, refrigerados).
+- Um compartimento só pode armazenar **um tipo de ingrediente por vez**.
 
-- Java 21 + Spring Boot 3.x + Maven
-- Spring Web, Spring Data JPA, Bean Validation, MySQL Connector
-- MySQL 8 via `docker-compose.yml` (serviço `db`); app também roda em
-  container (serviço `app`, Dockerfile multi-stage)
-- H2 **somente em scope de teste** — testes não dependem do Docker
-- Não adicionar dependências sem necessidade clara. Se precisar, explique o porquê antes.
+## Stack
 
-## Decisões de negócio (fechadas)
-
-1. Enum de tipos padronizado: `SECO`, `LIQUIDO`, `REFRIGERADO` (o PDF era
-   inconsistente: "SECOS" vs "SECO"). Capacidade máxima mora no enum:
-   SECO=600, LIQUIDO=500, REFRIGERADO=400.
-2. Compartimento armazena **um tipo por vez**. Fica vinculado ao último tipo
-   que ocupou até o fim do dia da última movimentação; virou o dia → aceita
-   qualquer tipo. Controlado por `tipoAtual` + `dataUltimaMovimentacao`.
-3. `POST /ingredientes` é a operação de **ENTRADA** (já carrega quantidade
-   e responsável). A saída tem endpoint próprio.
-4. Vários ingredientes podem ocupar o mesmo compartimento se forem do mesmo
-   tipo e couber na capacidade.
-5. Capacidade e ocupação são do **compartimento** (`volumeOcupado`
-   materializado, atualizado na mesma transação) — não calculadas por soma.
+- Java 21 + Spring Boot 3.5 (Web, Data JPA, Validation)
+- MySQL 8.4 (produção) via Docker Compose; H2 nos testes
+- Maven Wrapper (`./mvnw`)
+- Banco sobe com `docker compose up db`; app com `docker compose up` ou
+  `./mvnw spring-boot:run`
 
 ## Arquitetura
 
-Package-by-feature, monolito em camadas:
+Arquitetura em camadas, pacote base `com.desafio.armazem`:
 
-```
-compartimento/  entity + repository + service + controller
-ingrediente/    entity + repository + service + controller + dto/
-movimentacao/   entity (log append-only) + repository + controller
-shared/         TipoIngrediente (enum), GlobalExceptionHandler, config
-```
+- `controllers` — endpoints REST, sem lógica de negócio
+- `controllers.dto` — request/response da API, dentro do pacote de
+  controllers (não expor entidades diretamente)
+- `services` — regras de negócio e validações de domínio
+- `repositories` — acesso a dados (Spring Data JPA)
+- `entities` — entidades JPA
+- `exception` — exceções de domínio + handler global
 
-- `Compartimento` é o agregado de consistência: tipo, capacidade e regra do
-  dia são verificados através dele. Lock pessimista (`PESSIMISTIC_WRITE`)
-  na leitura do compartimento durante entrada/saída.
-- `Movimentacao` é audit log imutável: ENT entrada/SAIDA, data/hora,
-  quantidade, tipo, responsável. Toda entrada/saída grava movimentação na
-  **mesma transação** — sem histórico, a operação não existe.
-- Transações ficam na borda do service (`@Transactional`). Controller delega,
-  service decide, repository só persiste.
+## Padrões obrigatórios
 
-## Convenções obrigatórias
+- Usar anotações Spring: `@RestController`, `@Service`, `@Repository`,
+  `@Transactional` (nos métodos de service que alteram estado).
+- Toda resposta com status HTTP adequado: `201` no create, `204` no delete,
+  `400` validação, `404` não encontrado, `409`/`422` regra de negócio.
+- Todos os erros tratados em um `@RestControllerAdvice` global, retornando
+  corpo JSON consistente com mensagem clara e legível (nunca stack trace).
+- Validação de entrada com `spring-boot-starter-validation` (`@Valid`,
+  `@NotNull`, `@NotBlank` etc.) nos DTOs.
+- Toda decisão de desenvolvimento/arquitetura deve ser documentada no README.
+- O agente sempre deve pensar em casos de concorrencia e garantir a integridade dos dados.
+- O agente deve sempre pensar na performance e otimizar o código.
 
-- **DTOs separados das entities** — entity nunca sai na API.
-- Validação de entrada com Bean Validation (`@NotNull`, `@Positive`...) nos DTOs.
-- Erros via `@RestControllerAdvice` global retornando **ProblemDetail (RFC 7807)**.
-  Violação de regra de negócio = 400 com mensagem que diga os números
-  ("disponível 150, solicitado 400").
-- `sortBy`/`order` do `/historico` passam por **whitelist** de campos —
-  nunca sort arbitrário.
-- Commits em Conventional Commits (`feat:`, `test:`, `chore:`, `docs:`).
-- Testes para toda regra de negócio nova; nomes descritivos
-  (`deveRejeitarEntradaQuandoCapacidadeExcedida`).
+## Testes
 
-## Comandos
-
-```bash
-docker compose up --build    # sobe MySQL + app (porta 8080)
-./mvnw test                  # testes (H2, sem Docker)
-./mvnw spring-boot:run       # dev local (MySQL precisa estar de pé)
-```
-
-## O que NÃO fazer
-
-- Não misturar tipos de ingrediente no mesmo compartimento no mesmo dia.
-- Não gravar entrada/saída sem gravar a Movimentacao junto.
-- Não expor entity em endpoint, não usar `@Autowired` em campo (injeção por construtor).
-- Não criar camadas/abstrações "para o futuro" — o PDF pede o que pede.
+- **Testes de integração (H2)** — `@SpringBootTest` com banco H2. Cenários
+  obrigatórios: entrada, saída, trava por estoque (RN3), capacidade,
+  histórico e saídas concorrentes no mesmo lote (RN8).
+- **Testes unitários** — usar **Mockito** (`@ExtendWith(MockitoExtension.class)`
+  ou `@WebMvcTest` com `@MockitoBean`), sem H2. Isolar a camada testada
+  mockando repositories/services.

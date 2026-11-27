@@ -1,0 +1,186 @@
+{
+	"info": {
+		"name": "Armazém de Ingredientes",
+		"description": "API do armazém (Java 21 + Spring Boot).\n\n- Base: `{{baseUrl}}` (default `http://localhost:8080`)\n- `tipo` no body JSON é o código: `1`=SECO, `2`=LIQUIDO, `3`=REFRIGERADO\n- `tipo` em query param é o nome do enum: `SECO`, `LIQUIDO`, `REFRIGERADO`\n- Compartimentos: ids 1–5 (C1–C5), seeded no startup",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{ "key": "baseUrl", "value": "http://localhost:8080" },
+		{ "key": "ingredienteId", "value": "1" }
+	],
+	"item": [
+		{
+			"name": "Ingredientes",
+			"item": [
+				{
+					"name": "Entrada de ingrediente",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"url": "{{baseUrl}}/ingredientes",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n\t\"nome\": \"Farinha de Trigo\",\n\t\"tipo\": 1,\n\t\"quantidade\": 100.5,\n\t\"compartimentoId\": 1,\n\t\"responsavel\": \"carlos\"\n}"
+						},
+						"description": "201 Created. tipo: 1=SECO, 2=LIQUIDO, 3=REFRIGERADO. Regras: compartimento aceita só um tipo por vez; capacidade por tipo (SECO=600, LIQUIDO=500, REFRIGERADO=400)."
+					}
+				},
+				{
+					"name": "Listar ingredientes",
+					"request": {
+						"method": "GET",
+						"url": "{{baseUrl}}/ingredientes"
+					}
+				},
+				{
+					"name": "Volume por tipo",
+					"request": {
+						"method": "GET",
+						"url": "{{baseUrl}}/ingredientes/volume"
+					}
+				},
+				{
+					"name": "Buscar ingrediente",
+					"request": {
+						"method": "GET",
+						"url": "{{baseUrl}}/ingredientes/{{ingredienteId}}"
+					}
+				},
+				{
+					"name": "Saída de ingrediente",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"url": "{{baseUrl}}/ingredientes/{{ingredienteId}}/saida",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n\t\"quantidade\": 50,\n\t\"responsavel\": \"carlos\"\n}"
+						},
+						"description": "200 OK. Quantidade maior que o estoque retorna 422 (trava de estoque)."
+					}
+				}
+			]
+		},
+		{
+			"name": "Compartimentos",
+			"item": [
+				{
+					"name": "Disponíveis p/ armazenar",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/compartimentos/disponiveis?tipo=SECO&quantidade=100",
+							"host": ["{{baseUrl}}"],
+							"path": ["compartimentos", "disponiveis"],
+							"query": [
+								{ "key": "tipo", "value": "SECO", "description": "SECO | LIQUIDO | REFRIGERADO" },
+								{ "key": "quantidade", "value": "100" }
+							]
+						}
+					}
+				},
+				{
+					"name": "Disponíveis p/ venda",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/compartimentos/disponiveis-para-venda?tipo=SECO",
+							"host": ["{{baseUrl}}"],
+							"path": ["compartimentos", "disponiveis-para-venda"],
+							"query": [
+								{ "key": "tipo", "value": "SECO", "description": "SECO | LIQUIDO | REFRIGERADO" }
+							]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "Histórico",
+			"item": [
+				{
+					"name": "Histórico por data",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/historico?sortBy=date&order=desc",
+							"host": ["{{baseUrl}}"],
+							"path": ["historico"],
+							"query": [
+								{ "key": "sortBy", "value": "date", "description": "date | compartimento" },
+								{ "key": "order", "value": "desc", "description": "asc | desc" }
+							]
+						}
+					}
+				},
+				{
+					"name": "Histórico por compartimento",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/historico?sortBy=compartimento&order=asc",
+							"host": ["{{baseUrl}}"],
+							"path": ["historico"],
+							"query": [
+								{ "key": "sortBy", "value": "compartimento" },
+								{ "key": "order", "value": "asc" }
+							]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "Casos de erro",
+			"item": [
+				{
+					"name": "Entrada inválida (400)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"url": "{{baseUrl}}/ingredientes",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n\t\"nome\": \"\",\n\t\"tipo\": null,\n\t\"quantidade\": -5,\n\t\"compartimentoId\": null,\n\t\"responsavel\": \"\"\n}"
+						},
+						"description": "Esperado: 400 com lista de erros de validação."
+					}
+				},
+				{
+					"name": "Tipo inválido (422)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"url": "{{baseUrl}}/ingredientes",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n\t\"nome\": \"Teste\",\n\t\"tipo\": 99,\n\t\"quantidade\": 10,\n\t\"compartimentoId\": 1,\n\t\"responsavel\": \"carlos\"\n}"
+						},
+						"description": "Esperado: 422 'Tipo de ingrediente inválido: 99'."
+					}
+				},
+				{
+					"name": "Ingrediente inexistente (404)",
+					"request": {
+						"method": "GET",
+						"url": "{{baseUrl}}/ingredientes/99999",
+						"description": "Esperado: 404."
+					}
+				},
+				{
+					"name": "Saída maior que estoque (422)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"url": "{{baseUrl}}/ingredientes/{{ingredienteId}}/saida",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n\t\"quantidade\": 999999,\n\t\"responsavel\": \"carlos\"\n}"
+						},
+						"description": "Esperado: 422 por trava de estoque (RN3)."
+					}
+				}
+			]
+		}
+	]
+}
